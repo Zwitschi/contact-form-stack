@@ -43,12 +43,16 @@ ARG FLASK_SECRET_KEY
 ARG SMTP_HOST
 ARG PYTHONPATH
 
-ARG APT_PROXY=http://192.168.88.14:3142
+# Optional apt proxy (an estate apt-cacher-ng, or any mirror). Empty by default: a hard-coded
+# proxy made the image unbuildable anywhere that cannot reach it, including public CI.
+ARG APT_PROXY=
 
 WORKDIR /app
 
-# Configure apt to use apt-cacher-ng (overrideable via --build-arg APT_PROXY="<url>")
-RUN printf 'Acquire::http::Proxy "%s";\nAcquire::https::Proxy "%s";\n' "$APT_PROXY" "$APT_PROXY" > /etc/apt/apt.conf.d/01proxy
+RUN if [ -n "$APT_PROXY" ]; then \
+        printf 'Acquire::http::Proxy "%s";\nAcquire::https::Proxy "%s";\n' "$APT_PROXY" "$APT_PROXY" \
+            > /etc/apt/apt.conf.d/01proxy; \
+    fi
 
 # Install build deps (minimal)
 RUN apt-get update \
@@ -110,12 +114,15 @@ ARG FLASK_SECRET_KEY
 ARG SMTP_HOST
 ARG PYTHONPATH
 
-ARG APT_PROXY=http://192.168.88.14:3142
+ARG APT_PROXY=
 
 WORKDIR /app
 
-# Configure apt to use apt-cacher-ng in the runtime stage as well
-RUN printf 'Acquire::http::Proxy "%s";\nAcquire::https::Proxy "%s";\n' "$APT_PROXY" "$APT_PROXY" > /etc/apt/apt.conf.d/01proxy
+# Same proxy setting as the builder stage, and the same default of "none".
+RUN if [ -n "$APT_PROXY" ]; then \
+        printf 'Acquire::http::Proxy "%s";\nAcquire::https::Proxy "%s";\n' "$APT_PROXY" "$APT_PROXY" \
+            > /etc/apt/apt.conf.d/01proxy; \
+    fi
 
 # Create non-root user
 RUN addgroup --system appgroup && adduser --system --ingroup appgroup appuser

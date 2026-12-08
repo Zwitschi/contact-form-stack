@@ -276,6 +276,12 @@ citing three sources inside a real paragraph stays below the threshold; three ba
 | `SENTRY_DSN`                | Sentry project DSN for error reporting.             | _(none)_ |
 | `SENTRY_TRACES_SAMPLE_RATE` | Sampling rate for Sentry performance tracing (0-1). | `0.0`    |
 
+### Build arguments
+
+| Argument    | Description                                                                                    | Default |
+| ----------- | ---------------------------------------------------------------------------------------------- | ------- |
+| `APT_PROXY` | Optional apt proxy/mirror used while building the image. Leave empty to reach Debian directly. | _(none)_ |
+
 ### Docker / Gunicorn runtime
 
 | Variable           | Description                                                                                     | Default  |
