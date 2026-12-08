@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Newsletter Subscribers{% endblock %}</title>
+  <link rel="stylesheet" href="/static/css/styles.css" />
+  {% block extra_styles %}{% endblock %}
+</head>
+<body>
+  {% include "_nav.html" %}
+  <h1>{% block heading %}Newsletter Subscribers{% endblock %}</h1>
+  {% block content %}{% endblock %}
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>

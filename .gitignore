@@ -1,0 +1,39 @@
+# python 
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+# virtual environment
+.venv/
+
+# distribution / packaging
+dist/
+build/
+*.egg-info/
+
+# data folder
+data/
+data/*.db
+
+# logs
+*.log
+
+# .env files
+.env
+server/.env
+
+# test folders
+.pytest_cache/
+tests/__pycache__/
+tests/*.db
+# coverage reports
+htmlcov/
+.coverage
+
+# instructions
+.github/instructions/
+
+# IDEs
+.vscode/
+.idea/

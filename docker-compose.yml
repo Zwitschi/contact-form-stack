@@ -1,0 +1,43 @@
+services:
+  server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${PORT:-5002}:${PORT:-5002}"
+    environment:
+      - FLASK_SECRET_KEY=${FLASK_SECRET_KEY}
+      - SITE_NAME=${SITE_NAME:-Contact Form}
+      - SITE_URL=${SITE_URL:-}
+      - SMTP_HOST=${SMTP_HOST}
+      - SMTP_PORT=${SMTP_PORT}
+      - SMTP_USERNAME=${SMTP_USERNAME}
+      - SMTP_PASSWORD=${SMTP_PASSWORD}
+      - SMTP_SENDER=${SMTP_SENDER}
+      - SMTP_RECIPIENTS=${SMTP_RECIPIENTS}
+      - SMTP_USE_TLS=${SMTP_USE_TLS}
+      - RATE_LIMIT_MAX=${RATE_LIMIT_MAX}
+      - RATE_LIMIT_WINDOW=${RATE_LIMIT_WINDOW}
+      - REDIS_URL=${REDIS_URL}
+      - SENTRY_DSN=${SENTRY_DSN}
+      - SENTRY_TRACES_SAMPLE_RATE=${SENTRY_TRACES_SAMPLE_RATE}
+      - GUNICORN_WORKERS=${GUNICORN_WORKERS}
+      - GUNICORN_TIMEOUT=${GUNICORN_TIMEOUT}
+      - ENABLE_JSON_LOGS=${ENABLE_JSON_LOGS}
+      - ENABLE_REQUEST_LOGS=${ENABLE_REQUEST_LOGS}
+      - STRICT_ORIGIN_CHECK=${STRICT_ORIGIN_CHECK}
+      - ALLOWED_ORIGIN=${ALLOWED_ORIGIN}
+      - DATABASE_URL=${DATABASE_URL}
+      - POSTGRES_URL=${POSTGRES_URL}
+      - ADMIN_USERNAME=${ADMIN_USERNAME}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD}
+    volumes:
+      - ./data:/app/data
+    env_file:
+      - .env
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:${PORT:-5002}/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
