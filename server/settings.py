@@ -2,12 +2,11 @@
 from __future__ import annotations
 
 import os
-import re
 from pathlib import Path
 
 from dotenv import load_dotenv
 
-from .utils import normalize_recipients
+from .utils import DEFAULT_DISPOSABLE_DOMAINS, normalize_recipients
 
 load_dotenv()
 
@@ -27,15 +26,23 @@ POSTGRES_URL = os.getenv("POSTGRES_URL")
 
 
 def resolve_sqlite_path() -> Path:
-    """Resolve the configured SQLite path honoring DATABASE_URL."""
-    if DATABASE_URL:
-        if DATABASE_URL.startswith("sqlite:"):
-            match = re.match(r"sqlite:(?:////?|)(.+)", DATABASE_URL)
-            if match:
-                return Path(match.group(1))
-            return Path("data/forms.db")
+    """Resolve the configured SQLite path honouring DATABASE_URL.
+
+    SQLAlchemy's convention, which callers copy: ``sqlite:///relative.db`` is relative to the
+    working directory, ``sqlite:////absolute/path.db`` is absolute. The previous regex swallowed
+    the fourth slash, so an "absolute" DSN silently became a relative directory named ``tmp/``.
+    """
+    if not DATABASE_URL:
+        return BASE_DIR / "data" / "forms.db"
+    if not DATABASE_URL.startswith("sqlite:"):
         return Path(DATABASE_URL)
-    return BASE_DIR / "data" / "forms.db"
+
+    rest = DATABASE_URL.split("sqlite:", 1)[1]
+    if rest.startswith("//"):
+        rest = rest[2:]
+    if rest.startswith("//"):
+        return Path("/" + rest.lstrip("/"))
+    return Path(rest.lstrip("/") or "data/forms.db")
 
 
 SQLITE_DB_PATH = resolve_sqlite_path()
@@ -44,9 +51,31 @@ RATE_LIMIT_MAX = int(os.getenv("RATE_LIMIT_MAX", "10"))
 RATE_LIMIT_WINDOW = int(os.getenv("RATE_LIMIT_WINDOW", "60"))
 REDIS_URL = os.getenv("REDIS_URL")
 
-STRICT_ORIGIN_CHECK = os.getenv("STRICT_ORIGIN_CHECK", "false").lower() in {
+
+def _csv(value: str | None) -> tuple[str, ...]:
+    """Split a comma separated environment value, dropping blanks."""
+    return tuple(item.strip() for item in (value or "").split(",") if item.strip())
+
+
+# Origin enforcement defaults to on. When no origin is configured the check is skipped and
+# *warned about once at startup* (see middleware), which is the only way the setting stays useful:
+# a warning on every request is a warning nobody reads.
+STRICT_ORIGIN_CHECK = os.getenv("STRICT_ORIGIN_CHECK", "true").lower() in {
     "1", "true", "yes"}
-ALLOWED_ORIGIN = os.getenv("ALLOWED_ORIGIN")
+ALLOWED_ORIGINS = _csv(os.getenv("ALLOWED_ORIGINS"))
+ALLOWED_ORIGIN = os.getenv("ALLOWED_ORIGIN")  # legacy single value, merged by `guards.allowed_origins`
+
+# Form guards (see planning/2026-12-08-contact-form-hardening.md). Every one of them is switchable
+# with an environment change so a bad rollout is a variable edit, not a rebuild.
+HONEYPOT_ENABLED = os.getenv("HONEYPOT_ENABLED", "true").lower() in {"1", "true", "yes"}
+HONEYPOT_FIELD = os.getenv("HONEYPOT_FIELD", "website")
+MIN_SUBMIT_SECONDS = int(os.getenv("MIN_SUBMIT_SECONDS", "3"))
+REQUIRE_FORM_TOKEN = os.getenv("REQUIRE_FORM_TOKEN", "false").lower() in {"1", "true", "yes"}
+SPAM_HEURISTICS_ENABLED = os.getenv("SPAM_HEURISTICS_ENABLED", "true").lower() in {
+    "1", "true", "yes"}
+SPAM_SCORE_THRESHOLD = int(os.getenv("SPAM_SCORE_THRESHOLD", "3"))
+
+EMAIL_DISPOSABLE_DOMAINS = _csv(os.getenv("EMAIL_DISPOSABLE_DOMAINS")) or DEFAULT_DISPOSABLE_DOMAINS
 
 SMTP_SETTINGS = {
     "host": os.getenv("SMTP_HOST"),
