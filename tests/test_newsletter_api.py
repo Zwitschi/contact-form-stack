@@ -116,3 +116,41 @@ def test_newsletter_manage_invalid_email(client):
                        data={"email": "invalid-email", "action": "subscribe"})
     assert resp.status_code == 200
     assert b"Please enter a valid email address" in resp.data
+
+
+def subscriber_exists(client, email):
+    import sqlite3
+
+    import server.database as database
+
+    conn = sqlite3.connect(str(database.DB_PATH))
+    try:
+        cur = conn.execute("SELECT COUNT(*) FROM subscribers WHERE email = ?", (email,))
+        return cur.fetchone()[0] == 1
+    finally:
+        conn.close()
+
+
+def test_a_filled_honeypot_is_accepted_but_not_subscribed(client):
+    resp = client.post("/api/newsletter", data={"email": "bot@example.com",
+                                                "website": "http://spam.example"})
+    assert resp.status_code == 201
+    assert resp.get_json()["status"] == "ok"
+    assert subscriber_exists(client, "bot@example.com") is False
+
+
+def test_an_instant_newsletter_subscription_is_discarded(client):
+    from server import tokens
+
+    resp = client.post("/api/newsletter", data={"email": "fast@example.com",
+                                                "form_token": tokens.issue()})
+    assert resp.status_code == 201
+    assert subscriber_exists(client, "fast@example.com") is False
+
+
+def test_a_foreign_origin_newsletter_post_is_refused(client, monkeypatch):
+    monkeypatch.setattr("server.settings.STRICT_ORIGIN_CHECK", True)
+    monkeypatch.setattr("server.settings.ALLOWED_ORIGINS", ("https://site.example",))
+    resp = client.post("/api/newsletter", data={"email": "x@example.com"},
+                       headers={"Origin": "https://evil.example"})
+    assert resp.status_code == 403

@@ -31,6 +31,16 @@ def setup_tmp_db(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True, scope="function")
+def reset_rate_limiter():
+    """Clear the in-memory sliding window: it is process-global and would leak across tests."""
+    from server import rate_limit
+
+    rate_limit._rate_tracker.clear()
+    yield
+    rate_limit._rate_tracker.clear()
+
+
+@pytest.fixture(autouse=True, scope="function")
 def stub_smtp(monkeypatch):
     """Replace smtplib SMTP clients with fast stubs to avoid real network calls."""
 

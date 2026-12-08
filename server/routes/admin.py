@@ -68,7 +68,15 @@ def settings_page():
         },
         "Security": {
             "Strict Origin Check": settings.STRICT_ORIGIN_CHECK,
-            "Allowed Origin": settings.ALLOWED_ORIGIN or "Not configured",
+            "Allowed Origins": ", ".join(settings.ALLOWED_ORIGINS)
+            or settings.ALLOWED_ORIGIN or "Not configured",
+        },
+        "Spam Guards": {
+            "Honeypot": f"{settings.HONEYPOT_ENABLED} ({settings.HONEYPOT_FIELD})",
+            "Minimum Submit Seconds": settings.MIN_SUBMIT_SECONDS,
+            "Require Form Token": settings.REQUIRE_FORM_TOKEN,
+            "Heuristics": settings.SPAM_HEURISTICS_ENABLED,
+            "Heuristic Threshold": settings.SPAM_SCORE_THRESHOLD,
         },
         "Logging": {
             "JSON Logs": settings.ENABLE_JSON_LOGS,

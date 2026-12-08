@@ -1,3 +1,14 @@
+/* Honeypot input: hidden from people, still reachable for bots that skip inert elements.
+   Not `display: none` — some farms ignore fields that cannot be rendered. */
+.hp-field {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* Unified CSS Styles */
 
 /* Base styles */

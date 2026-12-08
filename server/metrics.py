@@ -16,6 +16,19 @@ except Exception:
 
 _start_time = time.time()
 _total_submissions = 0
+_rejections: Dict[str, int] = {}
+
+# A closed reason set: one series per guard, never one per client. Labelling by IP would multiply
+# the series by the size of the internet, which is the classic way to kill a Prometheus.
+REJECTION_REASONS = (
+    "honeypot",
+    "too_fast",
+    "bad_token",
+    "missing_token",
+    "heuristics",
+    "origin",
+    "rate_limit",
+)
 
 _prom_registry = CollectorRegistry() if CollectorRegistry is not None else None
 _prom_total_submissions = (
@@ -25,6 +38,18 @@ _prom_total_submissions = (
 )
 _prom_request_counter = None
 _prom_request_latency = None
+_prom_rejections = None
+
+if Counter is not None and _prom_registry is not None:
+    try:
+        _prom_rejections = Counter(
+            "contact_rejected",
+            "Submissions discarded by a spam guard",
+            ["reason"],
+            registry=_prom_registry,
+        )
+    except Exception:
+        _prom_rejections = None
 
 if Counter is not None and _prom_registry is not None:
     try:
@@ -60,6 +85,17 @@ def record_submission() -> None:
             logging.debug("Failed to increment Prometheus submission counter", exc_info=True)
 
 
+def record_rejection(reason: str) -> None:
+    """Count one discarded submission. Unknown reasons collapse into `other`."""
+    label = reason if reason in REJECTION_REASONS else "other"
+    _rejections[label] = _rejections.get(label, 0) + 1
+    if _prom_rejections is not None:
+        try:
+            _prom_rejections.labels(reason=label).inc()
+        except Exception:
+            logging.debug("Failed to increment rejection counter", exc_info=True)
+
+
 def observe_request(method: str, endpoint: str, start_time: float | None, status: int | None = None) -> None:
     """Update request counters and latency histograms."""
     if _prom_request_counter is not None:
@@ -82,5 +118,9 @@ def export_metrics() -> Tuple[Any, int, Dict[str, str]]:
         payload = generate_latest(_prom_registry)
         headers = {"Content-Type": CONTENT_TYPE_LATEST}
         return payload, 200, headers
-    body = {"uptime_seconds": uptime, "total_submissions": _total_submissions}
+    body = {
+        "uptime_seconds": uptime,
+        "total_submissions": _total_submissions,
+        "rejections": dict(_rejections),
+    }
     return body, 200, {"Content-Type": "application/json"}

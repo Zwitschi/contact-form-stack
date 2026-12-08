@@ -54,3 +54,13 @@ def test_request_metrics_increment_on_request(client):
     else:
         # Ensure some metrics text exists and that it changed (best-effort)
         assert after != before
+
+
+def test_a_rejection_shows_up_in_the_metrics(client):
+    resp = client.post("/api/contact", data={
+        "name": "bot", "email": "bot@example.com", "message": "https://x.example",
+        "consent": "on", "website": "http://spam.example",
+    })
+    assert resp.status_code == 201
+    body = client.get("/metrics").get_data(as_text=True)
+    assert 'contact_rejected_total{reason="honeypot"}' in body

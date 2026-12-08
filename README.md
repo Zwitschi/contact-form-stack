@@ -2,7 +2,7 @@
 
 A reusable, customer-neutral contact and newsletter backend for any website. The app accepts contact and newsletter submissions, persists them, applies rate limiting and origin checks, and sends notification emails when SMTP is configured. Includes admin authentication for accessing application settings and managing dynamic configuration.
 
-**Branding and domain** are environment-driven, so one deployment can serve any customer: `SITE_NAME` (the customer-facing name used in emails, default `Contact Form`) and `SITE_URL` (the public origin used for links), plus `ALLOWED_ORIGIN`/`STRICT_ORIGIN_CHECK` for the iframe embed. See the [Environment Variables](#environment-variables) section.
+**Branding and domain** are environment-driven, so one deployment can serve any customer: `SITE_NAME` (the customer-facing name used in emails, default `Contact Form`) and `SITE_URL` (the public origin used for links), plus `ALLOWED_ORIGINS`/`STRICT_ORIGIN_CHECK` for the iframe embed. See the [Environment Variables](#environment-variables) section.
 
 ## Table of Contents
 
@@ -25,6 +25,7 @@ A reusable, customer-neutral contact and newsletter backend for any website. The
     - [Email delivery](#email-delivery)
     - [Rate limiting and caching](#rate-limiting-and-caching)
     - [Request hardening](#request-hardening)
+    - [Spam guards](#spam-guards)
     - [Observability](#observability)
     - [Docker / Gunicorn runtime](#docker--gunicorn-runtime)
   - [Health Checks and Monitoring](#health-checks-and-monitoring)
@@ -233,10 +234,40 @@ When `POSTGRES_URL` is set and `psycopg2-binary` is available, the app prefers P
 
 ### Request hardening
 
-| Variable              | Description                                                                     | Default  |
-| --------------------- | ------------------------------------------------------------------------------- | -------- |
-| `STRICT_ORIGIN_CHECK` | Enforce `Origin`/`Referer` validation when `true`.                              | `false`  |
-| `ALLOWED_ORIGIN`      | Expected site origin (e.g. `https://example.com`) used by strict origin checks. | _(none)_ |
+| Variable              | Description                                                                                          | Default |
+| --------------------- | ---------------------------------------------------------------------------------------------------- | ------- |
+| `STRICT_ORIGIN_CHECK` | Enforce `Origin`/`Referer` validation. With no origin configured the check is skipped (one warning).  | `true`  |
+| `ALLOWED_ORIGINS`     | Comma separated origins allowed to post to `/api/*` (e.g. `https://example.com,https://www.example.com`). | _(none)_ |
+| `ALLOWED_ORIGIN`      | Legacy single-value form, merged into `ALLOWED_ORIGINS`.                                              | _(none)_ |
+
+CORS echoes a request's `Origin` only when it is in `ALLOWED_ORIGINS` and sends `Vary: Origin`;
+there is no blanket `Access-Control-Allow-Origin: *` any more. The embeddable forms are same-origin
+and do not need CORS at all, so an empty list is a working configuration.
+
+### Spam guards
+
+Every guard is switchable with an environment change; a bad rollout is a variable edit, not a rebuild.
+The order in `routes/contact.py` and `routes/newsletter.py` is: origin → honeypot → time-to-submit →
+rate limit → field validation → heuristics → store.
+
+| Variable                  | Description                                                                                      | Default |
+| ------------------------- | ------------------------------------------------------------------------------------------------ | ------- |
+| `HONEYPOT_ENABLED`        | Discard submissions that fill the hidden field.                                                    | `true`  |
+| `HONEYPOT_FIELD`          | Name of the hidden input.                                                                          | `website` |
+| `MIN_SUBMIT_SECONDS`      | Discard a form posted faster than this after it was rendered; `0` disables the age check.          | `3`     |
+| `REQUIRE_FORM_TOKEN`      | Reject a submission that carries no signed `form_token`. Off, missing tokens are only *counted*.   | `false` |
+| `SPAM_HEURISTICS_ENABLED` | Score name, email and message against the signals in `server/spam.py`.                             | `true`  |
+| `SPAM_SCORE_THRESHOLD`    | Reject at or above this summed weight.                                                             | `3`     |
+| `EMAIL_DISPOSABLE_DOMAINS`| Extra throwaway domains, comma separated; appended to the built-in list.                            | _(none)_ |
+
+A discarded submission is answered `201 {"status":"ok"}` and stored nowhere: a bot that gets `400`
+learns which field to leave empty, one that gets `201` keeps knocking on a door that is not there.
+
+The signals and their weights (`server/spam.py`): three or more links (2), a message that is only a
+link (2), two or more links with almost no prose around them (2), two or more spam phrases (2), a
+block of Cyrillic or CJK inside Latin text (2), a 200+ character message without whitespace (2), a
+disposable sender domain (2), and a message that merely repeats the sender's identity (1). A message
+citing three sources inside a real paragraph stays below the threshold; three bare links do not.
 
 ### Observability
 
@@ -256,6 +287,10 @@ When `POSTGRES_URL` is set and `psycopg2-binary` is available, the app prefers P
 
 - `/health` and Docker health checks verify that the API can reach the configured database.
 - `/metrics` surfaces request counters, latency histograms, rate limit metrics, and SMTP success/error counts.
+- `contact_rejected_total{reason}` counts every discarded submission by guard: `honeypot`, `too_fast`,
+  `bad_token`, `missing_token`, `heuristics`, `origin`, `rate_limit`. The label set is closed on purpose —
+  there is no per-IP series. `missing_token` is the one to watch before turning on `REQUIRE_FORM_TOKEN`:
+  while it is only rising from scanners, enforcement costs nothing.
 - Enable Sentry by setting `SENTRY_DSN` to forward exceptions and performance traces.
 
 ## Testing

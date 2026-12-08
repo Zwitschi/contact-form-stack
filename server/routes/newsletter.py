@@ -5,6 +5,8 @@ import logging
 
 from flask import Blueprint, jsonify, request, render_template
 
+from .. import guards
+from ..metrics import record_rejection
 from ..services import newsletter
 
 bp = Blueprint("newsletter", __name__)
@@ -14,6 +16,18 @@ bp = Blueprint("newsletter", __name__)
 def subscribe():
     payload = request.form or request.get_json(silent=True) or {}
     email = (payload.get("email") or "").strip()
+
+    if not guards.origin_acceptable(
+            request.headers.get("Origin"), request.headers.get("Referer")):
+        record_rejection("origin")
+        return jsonify({"status": "error", "message": "Invalid request origin."}), 403
+
+    if guards.form_guard(payload):
+        # Same reasoning as the contact form: a fake success teaches a bot nothing.
+        return jsonify({"status": "ok", "message": "Subscribed successfully."}), 201
+
+    if guards.heuristic_guard(name="", email=email, message=""):
+        return jsonify({"status": "ok", "message": "Subscribed successfully."}), 201
 
     if not newsletter.validate_email(email):
         return jsonify({"status": "error", "message": "Valid email is required."}), 400

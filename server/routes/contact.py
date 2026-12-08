@@ -5,30 +5,38 @@ import logging
 
 from flask import Blueprint, jsonify, request
 
-from .. import auth, settings
+from .. import auth, guards
 from ..database import delete_contact, get_contacts
+from ..metrics import record_rejection
 from ..rate_limit import allow_request
 from ..services.contact import persist_submission, send_notification, validate_submission
 
 bp = Blueprint("contact", __name__, url_prefix="/api")
 
 
+def _discarded() -> tuple:
+    """Answer a guarded submission with a success the sender cannot learn from.
+
+    A bot that receives 400 removes its trigger and tries again; one that receives 201 keeps
+    hammering a door that is not there (W1 in planning/2026-12-08-contact-form-hardening.md).
+    """
+    return jsonify({"status": "ok"}), 201
+
+
 @bp.route("/contact", methods=["POST"])
 def receive_contact():
     payload = request.form or request.get_json(silent=True) or {}
 
-    if settings.STRICT_ORIGIN_CHECK:
-        origin = request.headers.get("Origin")
-        referer = request.headers.get("Referer")
-        allowed = settings.ALLOWED_ORIGIN
-        if allowed:
-            if origin and origin != allowed and not (referer and referer.startswith(allowed)):
-                logging.warning(
-                    "Origin/Referer mismatch (origin=%s, referer=%s)", origin, referer)
-                return jsonify({"status": "error", "message": "Invalid request origin."}), 403
-        else:
-            logging.warning(
-                "STRICT_ORIGIN_CHECK enabled but ALLOWED_ORIGIN not set; skipping enforcement")
+    if not guards.origin_acceptable(
+            request.headers.get("Origin"), request.headers.get("Referer")):
+        logging.warning(
+            "Origin/Referer mismatch (origin=%s, referer=%s)",
+            request.headers.get("Origin"), request.headers.get("Referer"))
+        record_rejection("origin")
+        return jsonify({"status": "error", "message": "Invalid request origin."}), 403
+
+    if guards.form_guard(payload):
+        return _discarded()
 
     client_ip_source = request.headers.get(
         "X-Forwarded-For", request.remote_addr or "unknown")
@@ -37,6 +45,7 @@ def receive_contact():
 
     if not allow_request(client_ip):
         logging.warning("Rate limit reached for %s", client_ip)
+        record_rejection("rate_limit")
         return (
             jsonify(
                 {"status": "error", "message": "Too many submissions, please try later."}),
@@ -48,6 +57,14 @@ def receive_contact():
         return jsonify({"status": "error", "errors": errors}), 400
 
     assert submission is not None
+    if guards.heuristic_guard(
+            name=submission.name,
+            email=submission.email,
+            message=submission.message,
+            company=submission.company or "",
+            timeline=submission.timeline or ""):
+        return _discarded()
+
     try:
         record_id = persist_submission(submission)
     except Exception as exc:  # pragma: no cover - logged for diagnostics

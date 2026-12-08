@@ -15,6 +15,16 @@
           <input type="email" id="email" name="email" required />
         </div>
         <button type="submit">Subscribe</button>
+        <input
+          type="text"
+          name="website"
+          id="website"
+          tabindex="-1"
+          autocomplete="off"
+          aria-hidden="true"
+          class="hp-field"
+        />
+        <input type="hidden" name="form_token" value="{{ form_token }}" />
       </form>
       <div id="responseMessage"></div>
     </div>
